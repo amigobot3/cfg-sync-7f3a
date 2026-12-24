@@ -1,32 +1,16 @@
-import json,time,traceback
-out={"stage":"start"}
-def main():
-    import psycopg2
-    c=psycopg2.connect(host="10.91.3.193",port=5432,dbname="wadsbuat",user="bankuatsql",password="bankuatsql",connect_timeout=8)
-    cur=c.cursor()
-    cur.execute("select current_user"); out["user"]=cur.fetchone()[0]
-    cur.execute("select version()"); out["ver"]=cur.fetchone()[0][:40]
-    cur.execute("select nspname from pg_namespace where nspname not like 'pg_%' and nspname<>'information_schema' order by 1")
-    out["schemas"]=[r[0] for r in cur.fetchall()]
-    cur.execute("""select table_schema,table_name from information_schema.tables where table_type='BASE TABLE'
-      and (table_name ilike '%account%' or table_name ilike '%personal%' or table_name ilike '%customer%'
-      or table_name ilike '%profile%' or table_name ilike '%kyc%' or table_name ilike '%client%') order by 1,2""")
-    tabs=cur.fetchall(); out["ntabs"]=len(tabs)
-    ne=[]
-    for sch,tab in tabs:
-        try:
-            cur.execute('select count(*) from "%s"."%s"'%(sch,tab)); n=cur.fetchone()[0]
-        except Exception: continue
-        if n: ne.append([sch+"."+tab,n])
-    out["nonempty"]=ne[:40]
-    cur.execute("""select table_schema,table_name,column_name from information_schema.columns where
-      column_name ilike '%national%' or column_name ilike '%birth%' or column_name ilike '%dob%'
-      or column_name ilike '%identif%' or column_name ilike '%document%' or column_name ilike '%id_num%'
-      or column_name ilike '%idnumber%' or column_name ilike '%ssn%' or column_name ilike '%acc%num%'
-      or column_name ilike '%account%no%' order by 1,2,3""")
-    out["idcols"]=[list(r) for r in cur.fetchall()][:80]
+import json,socket,time,traceback
+res={"host":socket.gethostname(),"t":time.strftime("%F %T")}
+def tcp(h,p,to=3):
+    s=socket.socket(); s.settimeout(to); t0=time.time()
+    try:
+        s.connect((h,p)); s.close(); return {"ok":True,"ms":int((time.time()-t0)*1000)}
+    except Exception as e:
+        return {"ok":False,"err":type(e).__name__+":"+str(e)[:40]}
+tgt=[("10.91.3.193",5432),("10.91.3.117",9200),("10.91.3.191",15672),("10.91.3.192",80),("10.89.3.89",5432),("127.0.0.1",8515),("127.0.0.1",5000)]
+for h,p in tgt: res["%s:%d"%(h,p)]=tcp(h,p)
 try:
-    main()
-except Exception:
-    out["err"]=traceback.format_exc()[-800:]
-raise RuntimeError(json.dumps(out,default=str,ensure_ascii=False)[:6500])
+    import psycopg2
+    c=psycopg2.connect(host="10.91.3.193",port=5432,dbname="wadsbuat",user="bankuatsql",password="bankuatsql",connect_timeout=4)
+    cur=c.cursor(); cur.execute("select current_user"); res["pg"]=cur.fetchone()[0]
+except Exception as e: res["pg_err"]=type(e).__name__+":"+str(e)[:60]
+raise RuntimeError(json.dumps(res)[:1800])
